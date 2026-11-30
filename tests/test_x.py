@@ -64,6 +64,31 @@ MAR = "Tue Mar 10 12:00:00 +0000 2026"
             "udaku",
             "https://x.com/search?q=%23udaku&src=hashtag_click&f=live",
         ),
+        (
+            "search:Mjinga  Wewe",
+            "search",
+            "mjinga wewe",
+            "https://x.com/search?q=mjinga%20wewe&src=typed_query&f=live",
+        ),
+        (
+            'SEARCH: "Mama Yako" OR Malaya lang:sw',
+            "search",
+            '"mama yako" OR malaya lang:sw',
+            "https://x.com/search?q=%22mama%20yako%22%20OR%20malaya%20lang%3Asw"
+            "&src=typed_query&f=live",
+        ),
+        (
+            "search:#Udaku",
+            "hashtag",
+            "udaku",
+            "https://x.com/search?q=%23udaku&src=hashtag_click&f=live",
+        ),
+        (
+            "https://x.com/search?q=mjinga&src=typed_query",
+            "search",
+            "mjinga",
+            "https://x.com/search?q=mjinga&src=typed_query&f=live",
+        ),
     ],
 )
 def test_parse_target(raw: str, kind: str, value: str, url: str) -> None:
@@ -78,7 +103,10 @@ def test_parse_target(raw: str, kind: str, value: str, url: str) -> None:
         "https://x.com/",
         "https://x.com/home",
         "https://x.com/simba/status/abc",
-        "https://x.com/search?q=mjinga",
+        "search:",
+        "search:   ",
+        "search:" + "a" * 501,
+        "https://x.com/search?q=",
         "https://www.tiktok.com/@simba",
     ],
 )
@@ -216,6 +244,10 @@ class FakeX:
                 tweet("3", "old one", created=JAN, replies=1),
             ],
             twitter.search_url("udaku"): [tweet("4", "#udaku leo", user="other", replies=1)],
+            twitter.keyword_url("mjinga wewe"): [
+                tweet("6", "RT mjinga", retweeted_status_result={}),
+                tweet("4", "mjinga wewe leo", user="other", replies=1),
+            ],
         }
         self.posts = {t["rest_id"]: t for tl in self.timelines.values() for t in tl}
         self.conversations: dict[str, list[list[dict[str, Any]]]] = {
@@ -306,6 +338,14 @@ def test_hashtag(db: Session) -> None:
     stats = scraper(db, FakeX()).scrape("#Udaku")
     assert (stats.posts_seen, stats.comments_inserted) == (1, 1)
     assert db.scalars(select(Account.ig_user_id)).one() == "scrape:x:#udaku"
+
+
+def test_keyword_search(db: Session) -> None:
+    stats = scraper(db, FakeX()).scrape("search:Mjinga Wewe")
+    assert (stats.posts_seen, stats.comments_inserted) == (1, 1)
+    assert db.scalars(select(Account.ig_user_id)).one() == "scrape:x:search:mjinga wewe"
+    with pytest.raises(ScrapeError, match="search 'hakuna kitu': no posts visible"):
+        scraper(db, FakeX()).scrape("search:hakuna kitu")
 
 
 def test_missing_targets(db: Session) -> None:

@@ -11,8 +11,8 @@ tests.
 Replies are the "comments" of a post. A reply to a reply keeps its parent, so threads
 under a post are stored the way Instagram reply threads are.
 
-Targets: "@user" / "user" / profile URL, "#tag" / hashtag or search URL, or a post URL
-(x.com or twitter.com).
+Targets: "@user" / "user" / profile URL, "#tag" / hashtag URL, "search:words" / search
+URL (any X search query, operators included), or a post URL (x.com or twitter.com).
 """
 
 import logging
@@ -46,6 +46,8 @@ _RESERVED = {
     "compose", "login", "logout", "signup", "tos", "privacy", "intent", "share",
 }  # fmt: skip
 _HANDLE = re.compile(r"[A-Za-z0-9_]{1,15}")
+SEARCH_PREFIX = "search:"
+MAX_QUERY = 500  # X refuses longer search queries
 _CREATED = "%a %b %d %H:%M:%S %z %Y"  # "Wed Oct 08 20:19:24 +0000 2026"
 
 Tweets = list[dict[str, Any]]
@@ -69,8 +71,8 @@ class Site(Protocol):
 
 @dataclass(frozen=True)
 class Target:
-    kind: str  # profile | hashtag | post
-    value: str  # username, tag (no #), or post id
+    kind: str  # profile | hashtag | search | post
+    value: str  # username, tag (no #), search query, or post id
     url: str
 
 
@@ -79,8 +81,29 @@ def search_url(tag: str) -> str:
     return f"{BASE}/search?q={quote('#' + tag)}&src=hashtag_click&f=live"
 
 
+def keyword_url(query: str) -> str:
+    return f"{BASE}/search?q={quote(query)}&src=typed_query&f=live"
+
+
+def _query_target(raw_query: str, raw: str) -> Target:
+    """A search for a lone #tag is the hashtag; anything else is a keyword search. Words
+    are lowercased (X search ignores case) so reruns land on the same source, except the
+    OR operator, which X only reads in capitals."""
+    words = raw_query.split()
+    query = " ".join(w if w == "OR" else w.lower() for w in words)
+    if not query:
+        raise ScrapeError(f"empty X search: {raw!r}")
+    if len(query) > MAX_QUERY:
+        raise ScrapeError(f"X search longer than {MAX_QUERY} characters: {raw!r}")
+    if re.fullmatch(r"#\w+", query):
+        return Target("hashtag", query[1:], search_url(query[1:]))
+    return Target("search", query, keyword_url(query))
+
+
 def parse_target(raw: str) -> Target:
     raw = raw.strip()
+    if raw.lower().startswith(SEARCH_PREFIX):
+        return _query_target(raw[len(SEARCH_PREFIX) :], raw)
     if raw.startswith("#") and len(raw) > 1:
         tag = raw[1:].lower()
         return Target("hashtag", tag, search_url(tag))
@@ -108,11 +131,7 @@ def parse_target(raw: str) -> Target:
         tag = parts[1].lower()
         return Target("hashtag", tag, search_url(tag))
     if parts and parts[0] == "search":
-        q = (parse_qs(parsed.query).get("q") or [""])[0].strip()
-        if re.fullmatch(r"#\w+", q):
-            tag = q[1:].lower()
-            return Target("hashtag", tag, search_url(tag))
-        raise ScrapeError(f"only #hashtag searches can be scraped: {raw!r}")
+        return _query_target((parse_qs(parsed.query).get("q") or [""])[0], raw)
     if parts and parts[0].lower() not in _RESERVED and _HANDLE.fullmatch(parts[0]):
         user = parts[0].lower()
         return Target("profile", user, f"{BASE}/{user}")
@@ -322,6 +341,9 @@ class XScraper:
             handle, posts = target.value, self._listed(target, f"@{target.value}")
         elif target.kind == "hashtag":
             handle, posts = "#" + target.value, self._listed(target, f"#{target.value}")
+        elif target.kind == "search":
+            handle = SEARCH_PREFIX + target.value
+            posts = self._listed(target, f"search {target.value!r}")
         else:
             opened = self.site.open_post(target.url)
             if opened is None:

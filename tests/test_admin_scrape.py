@@ -263,7 +263,7 @@ def test_x_scrape_job(
         client,
         "/admin/scrape",
         platform="x",
-        targets="@mama\n#udaku\nhttps://x.com/mama/status/1830000000000000001",
+        targets="@mama\n#udaku\nsearch:mjinga wewe\nhttps://x.com/mama/status/1830000000000000001",
         max_posts="5",
         max_comments="100",
         delay="4",

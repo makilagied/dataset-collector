@@ -272,6 +272,11 @@ like any other comments. Commenter IDs are HMAC-hashed and never stored.
   minutes) and reloads the page. A limit hit while scrolling stops the run and keeps what
   it has. Replies X hides as "probable spam" or "may contain offensive content" are opened
   and collected too.
+- X keyword searches take `search:` followed by anything you would type in X's search box,
+  operators included (`OR` in capitals, `"exact phrase"`, `lang:sw`, `-filter:replies`,
+  `since:2026-09-01`). A search URL copied from x.com works too. Each distinct query is its
+  own source, `scrape:x:search:<query>`. The posts it finds are stored as posts and their
+  replies as comments, the same as for a hashtag.
 - Scraped data has no consent behind it. Check with your ethics board how it may be used
   and shared before you publish anything built from it.
 
@@ -313,9 +318,12 @@ collector scrape facebook https://www.facebook.com/somepage/posts/pfbid0...
 collector scrape tiktok @someprofile --since 2026-09-01
 collector scrape tiktok "#udaku" --max-posts 10
 collector scrape tiktok https://www.tiktok.com/@someprofile/video/7301234567890123456
-# replies to an X profile's posts since a date, to #hashtag posts (Latest), or to one post
+# replies to an X profile's posts since a date, to #hashtag posts (Latest), to posts a
+# keyword search finds (Latest), or to one post
 collector scrape x @someprofile --since 2026-09-01
 collector scrape x "#udaku" --max-posts 10
+collector scrape x "search:mjinga wewe" --max-posts 10
+collector scrape x 'search:"mama yako" OR malaya lang:sw -filter:retweets'
 collector scrape x https://x.com/someprofile/status/1830000000000000001
 ```
 

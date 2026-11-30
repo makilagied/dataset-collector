@@ -525,7 +525,8 @@ def scrape_x(
     refresh: Refresh = False,
     only_hits: OnlyHits = None,
 ) -> None:
-    """Scrape replies to posts on X (formerly Twitter) from @users, #hashtags or post URLs.
+    """Scrape replies to posts on X (formerly Twitter) from @users, #hashtags, keyword
+    searches ("search:mjinga wewe", any X search syntax) or post URLs.
     Log in first with `scrape login x`. If X rate limits, the scrape pauses and carries on."""
     from collector.scrape.run import ScrapeOptions
 
